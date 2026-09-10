@@ -1,30 +1,41 @@
 import type { Tasks } from '$lib/types';
+import { attachSubtasks, findTask, removeTask, setTaskChecked } from '$lib/task-tree';
 
-// State to hold all tasks
-let tasks = $state<Tasks[]>([
+let tasks = $state<Tasks[]>([]);
+let title = $state('');
 
-]);
-
-// Export the state and methods to interact with it
 export const taskStore = {
-    // Getter for tasks
-    get tasks() {
-        return tasks;
-    },
+	get tasks() {
+		return tasks;
+	},
 
-    addTask(task: Tasks) {
-        tasks = [...tasks, task]
-    },
+	get title() {
+		return title;
+	},
 
-    setTask(task) {
-        tasks = task
-    },
+	addTask(task: Tasks) {
+		tasks = [...tasks, task];
+	},
 
-    deleteTask(index: number) {
-        tasks.splice(index, 1)
-    },
+	setTask(newTasks: Tasks[], planTitle = '') {
+		tasks = newTasks;
+		title = planTitle;
+	},
 
-    editTask(newTask: string, index: number) {
-        tasks[index].task = newTask;
-    }
+	deleteTask(id: Tasks['id']) {
+		removeTask(tasks, id);
+	},
+
+	editTask(id: Tasks['id'], content: string) {
+		const task = findTask(tasks, id);
+		if (task) task.task = content;
+	},
+
+	setChecked(id: Tasks['id'], checked: boolean) {
+		setTaskChecked(tasks, id, checked);
+	},
+
+	addSubtasks(id: Tasks['id'], contents: string[]) {
+		attachSubtasks(tasks, id, contents);
+	}
 };

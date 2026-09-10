@@ -5,21 +5,21 @@
 	}
 
 	let { doneCount, totalCount }: Props = $props();
+	let percentage = $derived(totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0);
 </script>
 
-<div class="mt-4 border-t border-zinc-700 pt-4">
-	<div class="flex items-center justify-between">
-		<p class="text-sm font-medium text-zinc-400">Task Progress</p>
-		<p class="text-sm font-semibold text-zinc-100">
-			<span class="text-blue-500">{doneCount}</span> / {totalCount}
-		</p>
+<div class="plan-progress" class:is-complete={percentage === 100}>
+	<div class="progress-caption" aria-live="polite">
+		<span
+			>{percentage === 100
+				? 'All done. Nicely done.'
+				: doneCount === 0
+					? 'Every beginning counts.'
+					: 'Look at you, making progress.'}</span
+		>
+		<span class="progress-fraction">{percentage}% complete</span>
 	</div>
-	<div class="mt-2 h-2 overflow-hidden rounded-full bg-zinc-700">
-		<div
-			class="h-full rounded-full bg-linear-to-r {doneCount != totalCount
-				? 'from-blue-600 to-blue-500'
-				: 'from-green-600 to-green-500'} transition-all duration-300"
-			style="width: {totalCount > 0 ? (doneCount / totalCount) * 100 : 0}%"
-		></div>
-	</div>
+	<progress class="progress-track" value={doneCount} max={totalCount} aria-label="Plan completion">
+		{percentage}%
+	</progress>
 </div>

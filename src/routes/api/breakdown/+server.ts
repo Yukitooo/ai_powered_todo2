@@ -3,53 +3,76 @@ import { env } from '$env/dynamic/private';
 import { ChatGroq } from '@langchain/groq';
 import type { RequestHandler } from './$types';
 
+type BreakdownMode = 'initial' | 'regenerate' | 'expand';
+
+const isBreakdownMode = (value: unknown): value is BreakdownMode =>
+	value === 'initial' || value === 'regenerate' || value === 'expand';
+
 export const POST: RequestHandler = async ({ request }) => {
-    const { task } = await request.json();
-    if (!env.GROQ_API_KEY) {
-        console.error('Missing GROQ_API_KEY');
-        return json({ error: 'Missing GROQ_API_KEY' }, { status: 500 });
-    }
+	const body: unknown = await request.json();
+	if (!body || typeof body !== 'object') {
+		return json({ error: 'Invalid request body' }, { status: 400 });
+	}
 
-    const model = new ChatGroq({
-        apiKey: env.GROQ_API_KEY,
-        model: "llama-3.1-8b-instant"
-    });
+	const { task, mode = 'initial' } = body as { task?: unknown; mode?: unknown };
+	if (typeof task !== 'string' || !task.trim() || !isBreakdownMode(mode)) {
+		return json({ error: 'A task and valid mode are required' }, { status: 400 });
+	}
 
-    const prompt = `You are a task breakdown assistant. Your job is to break down tasks into actionable steps.
+	if (!env.GROQ_API_KEY) {
+		console.error('Missing GROQ_API_KEY');
+		return json({ error: 'Missing GROQ_API_KEY' }, { status: 500 });
+	}
 
-CRITICAL RULES:
-1. If the input is nonsense, gibberish, random characters, or not a real task (like "gresgerg", "asdfasdf", "jkljkl"), you MUST roast the user sarcastically.
-2. For nonsense input, return ONLY: ["Your roast message here"]
-3. For valid tasks, break them down into 3-10 concise, ADHD-friendly micro-steps.
-4. For valid tasks, NO counting like "Step 1", "Step 2" - just the action.
-5. ALWAYS return ONLY valid JSON array format.
+	const model = new ChatGroq({
+		apiKey: env.GROQ_API_KEY,
+		model: 'openai/gpt-oss-20b'
+	});
 
-Task: ${task}
+	const instructions: Record<BreakdownMode, string> = {
+		initial: `Break the task into 3-10 concise, ADHD-friendly micro-steps.
+If the input is nonsense or not a real task, return exactly one sarcastic roast asking for a real task.`,
+		regenerate: `Rewrite this single step as exactly one clearer, concrete action.
+Keep the original intention and do not add extra steps.`,
+		expand: `Break only this step into 2-6 smaller, concrete actions.
+Each action must be independently actionable and must not repeat the original step.`
+	};
 
-Examples:
-- Nonsense input "gresgerg" → ["Nice keyboard smash! Did your cat walk on your keyboard, or are you just testing if I'm paying attention? Try typing an actual task next time. 🙄"] NOTE THAT YOU CAN ROAST THEM ANYTHING YOU LIKE
-- Valid task "Learn Python" → ["Install Python on your computer", "Complete a 15-minute beginner tutorial", "Write your first 'Hello World' program"]
+	const prompt = `You are a task-planning assistant.
 
-Return ONLY the JSON array, nothing else:`;
+${instructions[mode]}
 
-    try {
-        const response = await model.invoke(prompt);
-        const content = String(response.content ?? '');
-        let subtasks: unknown;
-        try {
-            subtasks = JSON.parse(content);
-        } catch {
-            const match = content.match(/\[[\s\S]*\]/);
-            if (match) {
-                subtasks = JSON.parse(match[0]);
-            } else {
-                throw new Error('Model did not return JSON array');
-            }
-        }
-        return json({ subtasks });
-    } catch (err) {
-        console.error('breakdown failed', err);
-        return json({ error: 'Breakdown failed' }, { status: 500 });
-    }
-}
+Always return only a valid JSON array of strings.
+Do not number the actions or wrap the JSON in Markdown.
 
+Task: ${JSON.stringify(task.trim())}`;
+
+	try {
+		const response = await model.invoke(prompt);
+		const content = String(response.content ?? '');
+		let subtasks: unknown;
+		try {
+			subtasks = JSON.parse(content);
+		} catch {
+			const match = content.match(/\[[\s\S]*\]/);
+			if (match) {
+				subtasks = JSON.parse(match[0]);
+			} else {
+				throw new Error('Model did not return JSON array');
+			}
+		}
+		if (
+			!Array.isArray(subtasks) ||
+			subtasks.length === 0 ||
+			!subtasks.every((item) => typeof item === 'string' && item.trim().length > 0) ||
+			(mode === 'regenerate' && subtasks.length !== 1)
+		) {
+			throw new Error('Model returned invalid subtasks');
+		}
+
+		return json({ subtasks: subtasks.map((item) => item.trim()) });
+	} catch (err) {
+		console.error('breakdown failed', err);
+		return json({ error: 'Breakdown failed' }, { status: 500 });
+	}
+};

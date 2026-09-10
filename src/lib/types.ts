@@ -1,7 +1,8 @@
 export interface Tasks {
-	id: number;
+	id: string | number;
 	task: string;
 	isChecked: boolean;
+	children?: Tasks[];
 }
 
 export interface TaskCard {
