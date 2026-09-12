@@ -5,7 +5,15 @@
 
 	let isAdding = $state(false);
 	let customTask = $state('');
+	let customMinutes = $state<number | undefined>(10);
 	let inputElement = $state<HTMLInputElement>();
+	let canAdd = $derived(
+		customTask.trim().length > 0 &&
+			typeof customMinutes === 'number' &&
+			Number.isInteger(customMinutes) &&
+			customMinutes > 0 &&
+			customMinutes <= 480
+	);
 
 	async function startAdding() {
 		isAdding = true;
@@ -16,19 +24,22 @@
 	function cancelAdding() {
 		isAdding = false;
 		customTask = '';
+		customMinutes = 10;
 	}
 
 	function addCustomTask(event: SubmitEvent) {
 		event.preventDefault();
 		const content = customTask.trim();
-		if (!content) return;
+		if (!content || !canAdd || typeof customMinutes !== 'number') return;
 
 		taskStore.addTask({
 			id: crypto.randomUUID(),
 			task: content,
+			estimatedMinutes: customMinutes,
 			isChecked: false
 		});
 		customTask = '';
+		customMinutes = 10;
 		inputElement?.focus();
 	}
 </script>
@@ -48,7 +59,20 @@
 				}}
 				required
 			/>
-			<button class="text-button" type="submit" disabled={!customTask.trim()}>Add</button>
+			<label class="add-step-duration">
+				<span class="sr-only">Estimated minutes</span>
+				<input
+					bind:value={customMinutes}
+					type="number"
+					min="1"
+					max="480"
+					step="1"
+					aria-label="Estimated minutes"
+					required
+				/>
+				<span>min</span>
+			</label>
+			<button class="text-button" type="submit" disabled={!canAdd}>Add</button>
 			<button
 				class="icon-button"
 				type="button"

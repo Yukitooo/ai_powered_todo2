@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { cleanGeneratedStep, isGeneratedStep } from '$lib/generated-step';
 	import { taskStore } from '$lib/states/states.subtasks.svelte';
-	import type { Tasks } from '$lib/types';
-	import { isTaskComplete } from '$lib/task-tree';
+	import { formatDuration, getTaskMinutes, isTaskComplete } from '$lib/task-tree';
+	import type { GeneratedStep, Tasks } from '$lib/types';
 	import Icon from './Icon.svelte';
 	import TaskItem from './TaskItem.svelte';
 
-	let { task }: { task: Tasks } = $props();
+	let { task, showTimes = true }: { task: Tasks; showTimes?: boolean } = $props();
 	let isEditing = $state(false);
 	let draft = $state('');
+	let draftMinutes = $state<number | undefined>(10);
 	let isMenuOpen = $state(false);
 	let pendingAction = $state<'regenerate' | 'expand' | null>(null);
 	let errorMessage = $state('');
@@ -21,10 +23,20 @@
 	let hasChildren = $derived(children.length > 0);
 	let isComplete = $derived(isTaskComplete(task));
 	let completedChildren = $derived(children.filter(isTaskComplete).length);
+	let estimatedMinutes = $derived(getTaskMinutes(task));
+	let hasValidDraft = $derived(
+		draft.trim().length > 0 &&
+			(hasChildren ||
+				(typeof draftMinutes === 'number' &&
+					Number.isInteger(draftMinutes) &&
+					draftMinutes > 0 &&
+					draftMinutes <= 480))
+	);
 
 	async function startEditing() {
 		isMenuOpen = false;
 		draft = task.task;
+		draftMinutes = task.estimatedMinutes;
 		isEditing = true;
 		await tick();
 		inputElement?.focus();
@@ -33,8 +45,8 @@
 
 	function saveEdit() {
 		const content = draft.trim();
-		if (!content) return;
-		taskStore.editTask(task.id, content);
+		if (!content || !hasValidDraft) return;
+		taskStore.editTask(task.id, content, hasChildren ? undefined : draftMinutes);
 		isEditing = false;
 	}
 
@@ -70,20 +82,19 @@
 				!response.ok ||
 				!Array.isArray(result.subtasks) ||
 				!result.subtasks.length ||
-				!result.subtasks.every(
-					(content: unknown) => typeof content === 'string' && content.trim()
-				) ||
+				!result.subtasks.every(isGeneratedStep) ||
 				(mode === 'regenerate' && result.subtasks.length !== 1)
 			) {
 				throw new Error('Unable to update step');
 			}
 
 			if (mode === 'regenerate') {
-				taskStore.editTask(taskId, result.subtasks[0].trim());
+				const replacement = cleanGeneratedStep(result.subtasks[0] as GeneratedStep);
+				taskStore.editTask(taskId, replacement.task, replacement.estimatedMinutes);
 			} else {
 				taskStore.addSubtasks(
 					taskId,
-					result.subtasks.map((content: string) => content.trim())
+					result.subtasks.map((step: GeneratedStep) => cleanGeneratedStep(step))
 				);
 			}
 		} catch {
@@ -137,10 +148,25 @@
 					}}
 					required
 				/>
+				{#if !hasChildren}
+					<label class="edit-duration">
+						<span class="sr-only">Estimated minutes</span>
+						<input
+							bind:value={draftMinutes}
+							type="number"
+							min="1"
+							max="480"
+							step="1"
+							aria-label="Estimated minutes"
+							required
+						/>
+						<span>min</span>
+					</label>
+				{/if}
 				<button
 					class="icon-button save-edit"
 					type="submit"
-					disabled={!draft.trim()}
+					disabled={!hasValidDraft}
 					aria-label="Save changes"
 					title="Save"
 				>
@@ -157,7 +183,12 @@
 				</button>
 			</form>
 		{:else}
-			<label class="task-text" for={checkboxId}>{task.task}</label>
+			<div class="task-copy">
+				<label class="task-text" for={checkboxId}>{task.task}</label>
+				{#if showTimes}
+					<span class="task-estimate">~{formatDuration(estimatedMinutes)}</span>
+				{/if}
+			</div>
 			<div class="task-menu-container" bind:this={menuElement}>
 				<button
 					bind:this={menuButton}
@@ -181,7 +212,7 @@
 							onclick={() => runTaskAction('regenerate')}
 							disabled={pendingAction !== null}
 						>
-							<Icon name="refresh" size={16} /> Regenerate step
+							<Icon name="refresh" size={16} /> Try another wording
 						</button>
 						<button
 							type="button"
@@ -189,7 +220,7 @@
 							disabled={pendingAction !== null || hasChildren}
 							title={hasChildren ? 'Break down one of the subtasks for smaller steps' : undefined}
 						>
-							<Icon name="split" size={16} /> Break down further
+							<Icon name="split" size={16} /> Make this smaller
 						</button>
 						<div class="menu-divider"></div>
 						<button
@@ -235,7 +266,7 @@
 			</div>
 			<ul class="subtask-items" aria-label={'Subtasks for ' + task.task}>
 				{#each children as child (child.id)}
-					<TaskItem task={child} />
+					<TaskItem task={child} {showTimes} />
 				{/each}
 			</ul>
 		</div>

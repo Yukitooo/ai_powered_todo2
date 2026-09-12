@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { taskStore } from '$lib/states/states.subtasks.svelte';
-	import { isTaskComplete } from '$lib/task-tree';
+	import { formatDuration, getPlanRemainingMinutes, isTaskComplete } from '$lib/task-tree';
 	import TaskItem from './TaskItem.svelte';
 	import TaskProgress from './TaskProgress.svelte';
 	import ActionButtons from './TaskActionButtons.svelte';
@@ -9,14 +9,13 @@
 	let doneCount = $derived(taskStore.tasks.filter(isTaskComplete).length);
 	let totalCount = $derived(taskStore.tasks.length);
 	let allDone = $derived(totalCount > 0 && doneCount === totalCount);
+	let remainingMinutes = $derived(getPlanRemainingMinutes(taskStore.tasks));
+	let showTimes = $state(true);
 </script>
 
 <section class="plan-section" aria-labelledby="plan-heading">
 	<div class="section-caption">
 		<span class="eyebrow">YOUR PLAN</span>
-		<span class="section-caption-note">
-			{#if allDone}<Icon name="check" size={13} /> A little win{:else}A little more doable{/if}
-		</span>
 	</div>
 
 	<div class="plan-sheet" class:plan-complete={allDone}>
@@ -68,23 +67,32 @@
 						{#if allDone}
 							You did it. Take a moment to enjoy that.
 						{:else}
-							{totalCount} small {totalCount === 1 ? 'step' : 'steps'}. Go at your own pace.
+							{totalCount} small {totalCount === 1 ? 'step' : 'steps'}{showTimes
+								? ` · About ${formatDuration(remainingMinutes)} left`
+								: '. Go at your own pace.'}
 						{/if}
 					</p>
 				</div>
-				<span
-					class="plan-count"
-					class:all-done={allDone}
-					aria-label={doneCount + ' of ' + totalCount + ' steps complete'}
-				>
-					{#if allDone}<Icon name="check" size={14} />{/if}
-					{doneCount}<span>/</span>{totalCount}
-				</span>
+				<div class="plan-header-tools">
+					<label class="time-visibility-toggle">
+						<span>Show times</span>
+						<input bind:checked={showTimes} type="checkbox" />
+						<span class="toggle-track" aria-hidden="true"><span></span></span>
+					</label>
+					<span
+						class="plan-count"
+						class:all-done={allDone}
+						aria-label={doneCount + ' of ' + totalCount + ' steps complete'}
+					>
+						{#if allDone}<Icon name="check" size={14} />{/if}
+						{doneCount}<span>/</span>{totalCount}
+					</span>
+				</div>
 			</header>
 
 			<ul class="task-items" aria-label="Plan steps">
 				{#each taskStore.tasks as task (task.id)}
-					<TaskItem {task} />
+					<TaskItem {task} {showTimes} />
 				{/each}
 			</ul>
 		{/if}

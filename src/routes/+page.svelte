@@ -24,8 +24,6 @@
 			<span class="eyebrow"><span class="status-dot"></span> A LITTLE SPACE TO FOCUS</span>
 			<span class="today">{today}</span>
 		</div>
-		<h1 id="page-title">One thing at a <em>time.</em></h1>
-		<p class="intro-description">You don’t have to do it all. Just take the next small step.</p>
 	</section>
 
 	<TaskInput />

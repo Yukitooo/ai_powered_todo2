@@ -1,4 +1,4 @@
-import type { Tasks } from '$lib/types';
+import type { GeneratedStep, Tasks } from '$lib/types';
 import { attachSubtasks, findTask, removeTask, setTaskChecked } from '$lib/task-tree';
 
 let tasks = $state<Tasks[]>([]);
@@ -26,16 +26,27 @@ export const taskStore = {
 		removeTask(tasks, id);
 	},
 
-	editTask(id: Tasks['id'], content: string) {
+	editTask(id: Tasks['id'], content: string, estimatedMinutes?: number) {
 		const task = findTask(tasks, id);
-		if (task) task.task = content;
+		if (task) {
+			task.task = content;
+			if (
+				!task.children?.length &&
+				typeof estimatedMinutes === 'number' &&
+				Number.isInteger(estimatedMinutes) &&
+				estimatedMinutes > 0 &&
+				estimatedMinutes <= 480
+			) {
+				task.estimatedMinutes = estimatedMinutes;
+			}
+		}
 	},
 
 	setChecked(id: Tasks['id'], checked: boolean) {
 		setTaskChecked(tasks, id, checked);
 	},
 
-	addSubtasks(id: Tasks['id'], contents: string[]) {
-		attachSubtasks(tasks, id, contents);
+	addSubtasks(id: Tasks['id'], steps: GeneratedStep[]) {
+		attachSubtasks(tasks, id, steps);
 	}
 };
